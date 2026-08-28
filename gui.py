@@ -1,0 +1,153 @@
+import threading
+from enum import Enum, auto
+
+import numpy as np
+from imgui_bundle import imgui, hello_imgui
+from pathlib import Path
+
+from file_reader import get_paths
+from embeddings import get_or_compute_embedding, get_coordinates
+from sounds import play_sound
+
+
+class Stage(Enum):
+    INPUT = auto()
+    LOADING = auto()
+    READY = auto()
+
+
+class AppState:
+    def __init__(self):
+        self.stage = Stage.INPUT
+        self.path_input = ""
+        self.nodes = []
+        self.progress = (0, 1)
+        self.lock = threading.Lock()
+
+        # canvas view state
+        self.pan = imgui.ImVec2(0.0, 0.0)
+        self.zoom = 1.0
+
+
+NODE_RADIUS = 10.0
+ZOOM_MIN, ZOOM_MAX = 0.1, 5.0
+
+
+def worker(state: AppState, root: str):
+    paths = get_paths(root, "wav")
+    total = len(paths)
+
+    embeddings, valid_paths = [], []
+    for i, path in enumerate(paths):
+        emb = get_or_compute_embedding(path)
+        if emb is not None:
+            embeddings.append(emb)
+            valid_paths.append(path)
+        with state.lock:
+            state.progress = (i + 1, total)
+
+    coords = get_coordinates(np.array(embeddings))
+    nodes = [{"path": p, "pos": tuple(c)} for p, c in zip(valid_paths, coords)]
+
+    with state.lock:
+        state.nodes = nodes
+        state.stage = Stage.READY
+
+
+def draw_input_screen(state: AppState):
+    imgui.text("Library path:")
+    _, state.path_input = imgui.input_text("##path", state.path_input)
+    if imgui.button("Load"):
+        state.stage = Stage.LOADING
+        threading.Thread(target=worker, args=(state, state.path_input), daemon=True).start()
+
+
+def draw_loading_screen(state: AppState):
+    with state.lock:
+        done, total = state.progress
+    imgui.text(f"Computing embeddings... ({done}/{total})")
+    imgui.progress_bar(done / total, imgui.ImVec2(-1, 0))
+
+
+def draw_graph(state: AppState):
+    canvas_pos = imgui.get_cursor_screen_pos()
+    canvas_size = imgui.get_content_region_avail()
+    draw_list = imgui.get_window_draw_list()
+
+    imgui.invisible_button("canvas", canvas_size)
+    is_hovered = imgui.is_item_hovered()
+
+    io = imgui.get_io()
+
+    if is_hovered and not io.key_ctrl:
+        state.pan.x += io.mouse_wheel_h * 20
+        state.pan.y += io.mouse_wheel * 20
+
+    if is_hovered and io.key_ctrl and io.mouse_wheel != 0:
+        old_zoom = state.zoom
+        state.zoom = max(ZOOM_MIN, min(ZOOM_MAX, state.zoom + io.mouse_wheel * 0.1))
+        mx = io.mouse_pos.x - canvas_pos.x - state.pan.x
+        my = io.mouse_pos.y - canvas_pos.y - state.pan.y
+        state.pan.x -= mx * (state.zoom / old_zoom - 1)
+        state.pan.y -= my * (state.zoom / old_zoom - 1)
+
+    draw_list.push_clip_rect(
+        canvas_pos,
+        imgui.ImVec2(canvas_pos.x + canvas_size.x, canvas_pos.y + canvas_size.y),
+        True,
+    )
+
+    with state.lock:
+        nodes = state.nodes
+
+    clicked = is_hovered and imgui.is_mouse_clicked(imgui.MouseButton_.left)
+
+    for node in nodes:
+        wx, wy = node["pos"]
+        screen_pos = imgui.ImVec2(
+            canvas_pos.x + state.pan.x + wx * state.zoom,
+            canvas_pos.y + state.pan.y + wy * state.zoom,
+        )
+        radius = NODE_RADIUS
+        draw_list.add_circle_filled(screen_pos, radius, imgui.IM_COL32(100, 180, 255, 255))
+
+        label = Path(node["path"]).name
+        draw_list.add_text(
+            imgui.ImVec2(screen_pos.x + radius + 4, screen_pos.y - 7),
+            imgui.IM_COL32(255, 255, 255, 255),
+            label,
+        )
+
+        if clicked:
+            hit_radius = radius + 4  # a bit bigger than the visual dot, easier to hit
+            dx = io.mouse_pos.x - screen_pos.x
+            dy = io.mouse_pos.y - screen_pos.y
+            if dx * dx + dy * dy <= hit_radius * hit_radius:
+                play_sound(node["path"])
+
+    draw_list.pop_clip_rect()
+
+
+def frame(state: AppState):
+    imgui.begin("ptolemy")
+
+    with state.lock:
+        stage = state.stage
+
+    if stage == Stage.INPUT:
+        draw_input_screen(state)
+    elif stage == Stage.LOADING:
+        draw_loading_screen(state)
+    elif stage == Stage.READY:
+        draw_graph(state)
+
+    imgui.end()
+
+
+def run():
+    state = AppState()
+    hello_imgui.run(lambda: frame(state), window_title="ptolemy", window_size=(800, 600))
+
+
+if __name__ == "__main__":
+    run()
