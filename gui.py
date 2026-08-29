@@ -28,6 +28,7 @@ class AppState:
         self.zoom = 1.0
 
         self.searching = False
+        self.search_text = ""
 
 
 NODE_RADIUS = 10.0
@@ -99,7 +100,7 @@ def draw_graph(state: AppState):
 
     if state.searching:
         imgui.set_next_item_width(SEARCH_INPUT_WIDTH)
-        imgui.input_text("##search", "")
+        _, state.search_text = imgui.input_text("##search", state.search_text)
 
 
     canvas_pos = imgui.get_cursor_screen_pos()
@@ -139,6 +140,8 @@ def draw_graph(state: AppState):
     hovered_dist_sq = margin * margin
 
     for node in nodes:
+        if state.searching and state.search_text.strip() not in Path(node["path"]).name.lower(): continue
+
         wx, wy = node["pos"]
         screen_pos = imgui.ImVec2(
             canvas_pos.x + state.pan.x + wx * state.zoom,
