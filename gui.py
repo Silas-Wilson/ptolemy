@@ -5,24 +5,26 @@ import numpy as np
 from imgui_bundle import imgui, hello_imgui
 from pathlib import Path
 
+from file_reader import get_paths
+from embeddings import get_or_compute_embedding, get_coordinates, unload_model
 from sounds import play_sound
-from pipeline import run_pipeline
+from settings import load_last_directory, save_last_directory
+
 
 class Stage(Enum):
     INPUT = auto()
-    LOADING = auto()
+    EMBEDDING = auto()
+    LAYOUT = auto()
     READY = auto()
-
 
 class AppState:
     def __init__(self):
-        self.stage = Stage.INPUT
+        self.stage = Stage.READY
         self.path_input = ""
         self.nodes = []
         self.progress = (0, 1)
         self.lock = threading.Lock()
 
-        # canvas view state
         self.pan = imgui.ImVec2(0.0, 0.0)
         self.zoom = 1.0
 
@@ -34,11 +36,28 @@ ZOOM_STEP = 0.5
 
 
 def worker(state: AppState, root: str):
-    def on_progress(done, total):
-        with state.lock:
-            state.progress = (done, total)
+    paths = get_paths(root, "wav")
+    total = len(paths)
 
-    nodes = run_pipeline(root, on_progress)
+    embeddings, valid_paths = [], []
+    for i, path in enumerate(paths):
+        emb = get_or_compute_embedding(path)
+        if emb is not None:
+            embeddings.append(emb)
+            valid_paths.append(path)
+        with state.lock:
+            state.progress = (i + 1, total)
+
+    unload_model()
+
+    with state.lock:
+        state.stage = Stage.LAYOUT
+
+    coords = get_coordinates(np.array(embeddings))
+    nodes = [{"path": p, "pos": tuple(c)} for p, c in zip(valid_paths, coords)]
+
+    save_last_directory(root)
+
     with state.lock:
         state.nodes = nodes
         state.stage = Stage.READY
@@ -48,7 +67,7 @@ def draw_input_screen(state: AppState):
     imgui.text("Library path:")
     _, state.path_input = imgui.input_text("##path", state.path_input)
     if imgui.button("Load"):
-        state.stage = Stage.LOADING
+        state.stage = Stage.EMBEDDING
         threading.Thread(target=worker, args=(state, state.path_input), daemon=True).start()
 
 
@@ -58,8 +77,28 @@ def draw_loading_screen(state: AppState):
     imgui.text(f"Computing embeddings... ({done}/{total})")
     imgui.progress_bar(done / total, imgui.ImVec2(-1, 0))
 
+def draw_layout_screen():
+    imgui.text("Computing 2D layout...")
+
+def draw_import_button(state: AppState):
+    avail = imgui.get_content_region_avail()
+    button_size = imgui.ImVec2(160, 40)
+    imgui.set_cursor_pos(imgui.ImVec2(
+        (avail.x - button_size.x) / 2,
+        (avail.y - button_size.y) / 2,
+    ))
+    if imgui.button("Import Shit", button_size):
+        state.stage = Stage.INPUT
+
 
 def draw_graph(state: AppState):
+    with state.lock:
+        nodes = state.nodes
+
+    if not nodes:
+        draw_import_button(state)
+        return
+
     canvas_pos = imgui.get_cursor_screen_pos()
     canvas_size = imgui.get_content_region_avail()
     draw_list = imgui.get_window_draw_list()
@@ -87,9 +126,6 @@ def draw_graph(state: AppState):
         True,
     )
 
-    with state.lock:
-        nodes = state.nodes
-
     canvas_min = canvas_pos
     canvas_max = imgui.ImVec2(canvas_pos.x + canvas_size.x, canvas_pos.y + canvas_size.y)
     margin = NODE_RADIUS + 4
@@ -108,7 +144,7 @@ def draw_graph(state: AppState):
 
         if not (canvas_min.x - margin <= screen_pos.x <= canvas_max.x + margin and
                 canvas_min.y - margin <= screen_pos.y <= canvas_max.y + margin):
-            continue  # off-screen — no draw call, no hit test, nothing further
+            continue
 
         draw_list.add_circle_filled(screen_pos, NODE_RADIUS, imgui.IM_COL32(100, 180, 255, 255))
 
@@ -141,8 +177,10 @@ def frame(state: AppState):
 
     if stage == Stage.INPUT:
         draw_input_screen(state)
-    elif stage == Stage.LOADING:
+    elif stage == Stage.EMBEDDING:
         draw_loading_screen(state)
+    elif stage == Stage.LAYOUT:
+        draw_layout_screen()
     elif stage == Stage.READY:
         draw_graph(state)
 
@@ -151,6 +189,12 @@ def frame(state: AppState):
 
 def run():
     state = AppState()
+
+    last_dir = load_last_directory()
+    if last_dir:
+        state.stage = Stage.EMBEDDING
+        threading.Thread(target=worker, args=(state, last_dir), daemon=True).start()
+
     hello_imgui.run(lambda: frame(state), window_title="ptolemy", window_size=(800, 600))
 
 

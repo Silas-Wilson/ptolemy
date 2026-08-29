@@ -1,3 +1,5 @@
+import numpy as np
+
 from file_reader import get_paths
 from embeddings import get_or_compute_embedding, get_coordinates, unload_model
 
