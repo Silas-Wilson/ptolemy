@@ -22,20 +22,10 @@ def get_or_compute_embedding(path: str) -> np.ndarray | None:
     if cached is not None:
         return cached
 
-    embedding = embed(path)  # your existing CLAP inference function
+    embedding = embed(path)
     if embedding is not None:
         save_cache(path, embedding)
     return embedding
-
-
-def compute_embeddings(paths: list[str]) -> tuple[np.ndarray, list[str]]:
-    embeddings, valid_paths = [], []
-    for path in paths:
-        emb = get_or_compute_embedding(path)
-        if emb is not None:
-            embeddings.append(emb)
-            valid_paths.append(path)
-    return np.array(embeddings), valid_paths
 
 def embed(path: str) -> np.ndarray | None:
     try:
@@ -43,6 +33,11 @@ def embed(path: str) -> np.ndarray | None:
     except Exception as e:
         print(f"Skipping {path}: {e}")
         return None
+
+    if len(audio) == 0:
+        print(f"Skipping {path}: empty audio")
+        return None
+
 
     inputs = processor(audio=audio, sampling_rate=SAMPLE_RATE, return_tensors="pt").to(device)
     audio_features = model.get_audio_features(**inputs)

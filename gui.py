@@ -111,7 +111,8 @@ def draw_graph(state: AppState):
         radius = NODE_RADIUS
         draw_list.add_circle_filled(screen_pos, radius, imgui.IM_COL32(100, 180, 255, 255))
 
-        label = Path(node["path"]).name
+        #label = Path(node["path"]).name
+        label = ""
         draw_list.add_text(
             imgui.ImVec2(screen_pos.x + radius + 4, screen_pos.y - 7),
             imgui.IM_COL32(255, 255, 255, 255),
