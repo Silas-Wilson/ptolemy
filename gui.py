@@ -23,8 +23,11 @@ class AppState:
         self.progress = (0, 1)
         self.lock = threading.Lock()
 
+        # Main thread only
         self.pan = imgui.ImVec2(0.0, 0.0)
         self.zoom = 1.0
+
+        self.searching = False
 
 
 NODE_RADIUS = 10.0
@@ -32,6 +35,9 @@ ZOOM_MIN, ZOOM_MAX = 1.0, 50.0
 PAN_SPEED = 25
 ZOOM_STEP = 0.5
 
+SEARCH_INPUT_WIDTH = 100
+OPEN_SEARCH_INPUT = imgui.Key.mod_ctrl | imgui.Key.f
+CLOSE_SEARCH_INPUT = imgui.Key.escape
 
 def worker(state: AppState, root: str):
     def on_progress(done: int, total: int):
@@ -84,6 +90,17 @@ def draw_graph(state: AppState):
     if not nodes:
         draw_import_button(state)
         return
+
+    if imgui.is_key_chord_pressed(OPEN_SEARCH_INPUT):
+        state.searching = True
+        imgui.set_keyboard_focus_here(0)
+    elif imgui.is_key_pressed(CLOSE_SEARCH_INPUT):
+        state.searching = False
+
+    if state.searching:
+        imgui.set_next_item_width(SEARCH_INPUT_WIDTH)
+        imgui.input_text("##search", "")
+
 
     canvas_pos = imgui.get_cursor_screen_pos()
     canvas_size = imgui.get_content_region_avail()
