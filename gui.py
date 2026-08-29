@@ -6,7 +6,7 @@ from imgui_bundle import imgui, hello_imgui
 from pathlib import Path
 
 from file_reader import get_paths
-from embeddings import get_or_compute_embedding, get_coordinates
+from embeddings import get_or_compute_embedding, get_coordinates, unload_model
 from sounds import play_sound
 
 
@@ -30,7 +30,9 @@ class AppState:
 
 
 NODE_RADIUS = 10.0
-ZOOM_MIN, ZOOM_MAX = 0.1, 5.0
+ZOOM_MIN, ZOOM_MAX = 1.0, 50.0
+PAN_SPEED = 25
+ZOOM_STEP = 0.5
 
 
 def worker(state: AppState, root: str):
@@ -46,6 +48,7 @@ def worker(state: AppState, root: str):
         with state.lock:
             state.progress = (i + 1, total)
 
+    unload_model()
     coords = get_coordinates(np.array(embeddings))
     nodes = [{"path": p, "pos": tuple(c)} for p, c in zip(valid_paths, coords)]
 
@@ -80,12 +83,12 @@ def draw_graph(state: AppState):
     io = imgui.get_io()
 
     if is_hovered and not io.key_ctrl:
-        state.pan.x += io.mouse_wheel_h * 20
-        state.pan.y += io.mouse_wheel * 20
+        state.pan.x += io.mouse_wheel_h * PAN_SPEED
+        state.pan.y += io.mouse_wheel * PAN_SPEED
 
     if is_hovered and io.key_ctrl and io.mouse_wheel != 0:
         old_zoom = state.zoom
-        state.zoom = max(ZOOM_MIN, min(ZOOM_MAX, state.zoom + io.mouse_wheel * 0.1))
+        state.zoom = max(ZOOM_MIN, min(ZOOM_MAX, state.zoom + io.mouse_wheel * ZOOM_STEP))
         mx = io.mouse_pos.x - canvas_pos.x - state.pan.x
         my = io.mouse_pos.y - canvas_pos.y - state.pan.y
         state.pan.x -= mx * (state.zoom / old_zoom - 1)
@@ -100,7 +103,14 @@ def draw_graph(state: AppState):
     with state.lock:
         nodes = state.nodes
 
+    canvas_min = canvas_pos
+    canvas_max = imgui.ImVec2(canvas_pos.x + canvas_size.x, canvas_pos.y + canvas_size.y)
+    margin = NODE_RADIUS + 4
+
+    mouse_pos = io.mouse_pos
     clicked = is_hovered and imgui.is_mouse_clicked(imgui.MouseButton_.left)
+    hovered_node = None
+    hovered_dist_sq = margin * margin
 
     for node in nodes:
         wx, wy = node["pos"]
@@ -108,23 +118,30 @@ def draw_graph(state: AppState):
             canvas_pos.x + state.pan.x + wx * state.zoom,
             canvas_pos.y + state.pan.y + wy * state.zoom,
         )
-        radius = NODE_RADIUS
-        draw_list.add_circle_filled(screen_pos, radius, imgui.IM_COL32(100, 180, 255, 255))
 
-        #label = Path(node["path"]).name
-        label = ""
+        if not (canvas_min.x - margin <= screen_pos.x <= canvas_max.x + margin and
+                canvas_min.y - margin <= screen_pos.y <= canvas_max.y + margin):
+            continue  # off-screen — no draw call, no hit test, nothing further
+
+        draw_list.add_circle_filled(screen_pos, NODE_RADIUS, imgui.IM_COL32(100, 180, 255, 255))
+
+        if is_hovered:
+            dx = mouse_pos.x - screen_pos.x
+            dy = mouse_pos.y - screen_pos.y
+            dist_sq = dx * dx + dy * dy
+            if dist_sq <= hovered_dist_sq:
+                hovered_node = node
+                hovered_dist_sq = dist_sq
+                hovered_screen_pos = screen_pos
+
+    if hovered_node is not None:
         draw_list.add_text(
-            imgui.ImVec2(screen_pos.x + radius + 4, screen_pos.y - 7),
+            imgui.ImVec2(hovered_screen_pos.x + NODE_RADIUS + 4, hovered_screen_pos.y - 7),
             imgui.IM_COL32(255, 255, 255, 255),
-            label,
+            Path(hovered_node["path"]).name,
         )
-
         if clicked:
-            hit_radius = radius + 4  # a bit bigger than the visual dot, easier to hit
-            dx = io.mouse_pos.x - screen_pos.x
-            dy = io.mouse_pos.y - screen_pos.y
-            if dx * dx + dy * dy <= hit_radius * hit_radius:
-                play_sound(node["path"])
+            play_sound(hovered_node["path"])
 
     draw_list.pop_clip_rect()
 

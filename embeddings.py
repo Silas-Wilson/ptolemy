@@ -11,11 +11,21 @@ COORDINATE_SCALE = 100
 device = "cuda" if torch.cuda.is_available() else "cpu"
 print(f"Using device: {device}")
 
-model = ClapModel.from_pretrained("laion/clap-htsat-unfused").to(device)
-processor = ClapProcessor.from_pretrained("laion/clap-htsat-unfused")
+model = None
+processor = None
 
-device = "cuda" if torch.cuda.is_available() else "cpu"
-model = model.to(device)
+def _ensure_model_loaded():
+    global model, processor
+    if model is None:
+        model = ClapModel.from_pretrained("laion/clap-htsat-unfused").to(device)
+        processor = ClapProcessor.from_pretrained("laion/clap-htsat-unfused")
+
+def unload_model():
+    global model, processor
+    model = None
+    processor = None
+    if device == "cuda":
+        torch.cuda.empty_cache()
 
 def get_or_compute_embedding(path: str) -> np.ndarray | None:
     cached = load_cached(path)
@@ -28,6 +38,7 @@ def get_or_compute_embedding(path: str) -> np.ndarray | None:
     return embedding
 
 def embed(path: str) -> np.ndarray | None:
+    _ensure_model_loaded()
     try:
         audio, _ = librosa.load(path, sr=SAMPLE_RATE)
     except Exception as e:
