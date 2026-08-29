@@ -1,12 +1,10 @@
 import threading
 from enum import Enum, auto
 
-import numpy as np
 from imgui_bundle import imgui, hello_imgui
 from pathlib import Path
 
-from file_reader import get_paths
-from embeddings import get_or_compute_embedding, get_coordinates, unload_model
+from pipeline import run_pipeline
 from sounds import play_sound
 from settings import load_last_directory, save_last_directory
 
@@ -36,25 +34,13 @@ ZOOM_STEP = 0.5
 
 
 def worker(state: AppState, root: str):
-    paths = get_paths(root, "wav")
-    total = len(paths)
-
-    embeddings, valid_paths = [], []
-    for i, path in enumerate(paths):
-        emb = get_or_compute_embedding(path)
-        if emb is not None:
-            embeddings.append(emb)
-            valid_paths.append(path)
+    def on_progress(done: int, total: int):
         with state.lock:
-            state.progress = (i + 1, total)
+            state.progress = (done, total)
+            if done == total:
+                state.stage = Stage.LAYOUT
 
-    unload_model()
-
-    with state.lock:
-        state.stage = Stage.LAYOUT
-
-    coords = get_coordinates(np.array(embeddings))
-    nodes = [{"path": p, "pos": tuple(c)} for p, c in zip(valid_paths, coords)]
+    nodes = run_pipeline(root, on_progress)
 
     save_last_directory(root)
 

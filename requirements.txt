@@ -1,0 +1,18 @@
+# Audio embedding (CLAP)
+torch==2.13.0
+transformers==5.15.1
+librosa==1.0.0
+
+# Dimensionality reduction
+umap-learn==0.5.12
+numpy==2.5.1
+
+# GUI
+imgui-bundle==1.92.900
+
+# Playback
+soundfile==0.14.0
+sounddevice==0.5.6
+
+# Tests
+pytest==8.4.2
