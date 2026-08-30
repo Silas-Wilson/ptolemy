@@ -2,7 +2,6 @@ import threading
 from enum import Enum, auto
 
 from imgui_bundle import imgui, hello_imgui
-from pathlib import Path
 
 from pipeline import run_pipeline
 from sounds import play_sound
@@ -102,7 +101,6 @@ def draw_graph(state: AppState):
         imgui.set_next_item_width(SEARCH_INPUT_WIDTH)
         _, state.search_text = imgui.input_text("##search", state.search_text)
 
-
     canvas_pos = imgui.get_cursor_screen_pos()
     canvas_size = imgui.get_content_region_avail()
     draw_list = imgui.get_window_draw_list()
@@ -139,8 +137,11 @@ def draw_graph(state: AppState):
     hovered_node = None
     hovered_dist_sq = margin * margin
 
+    search_text_normalized = state.search_text.strip().lower()
+
     for node in nodes:
-        if state.searching and state.search_text.strip() not in Path(node["path"]).name.lower(): continue
+        if state.searching and search_text_normalized not in node["name"]:
+            continue
 
         wx, wy = node["pos"]
         screen_pos = imgui.ImVec2(
@@ -167,7 +168,7 @@ def draw_graph(state: AppState):
         draw_list.add_text(
             imgui.ImVec2(hovered_screen_pos.x + NODE_RADIUS + 4, hovered_screen_pos.y - 7),
             imgui.IM_COL32(255, 255, 255, 255),
-            Path(hovered_node["path"]).name,
+            hovered_node["name"],
         )
         if clicked:
             play_sound(hovered_node["path"])

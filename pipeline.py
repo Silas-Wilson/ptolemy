@@ -1,4 +1,5 @@
 import numpy as np
+from pathlib import Path
 
 from file_reader import get_paths
 from embeddings import get_or_compute_embedding, get_coordinates, unload_model
@@ -16,4 +17,4 @@ def run_pipeline(root: str, on_progress) -> list[dict]:
 
     unload_model()
     coords = get_coordinates(np.array(embeddings))
-    return [{"path": p, "pos": tuple(c)} for p, c in zip(valid_paths, coords)]
+    return [{"path": p, "name": Path(p).name.lower(), "pos": tuple(c)} for p, c in zip(valid_paths, coords)]
