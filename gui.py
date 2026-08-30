@@ -25,7 +25,6 @@ class AppState:
         # Main thread only
         self.pan = imgui.ImVec2(0.0, 0.0)
         self.zoom = 1.0
-
         self.searching = False
         self.search_text = ""
 
