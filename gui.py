@@ -2,7 +2,6 @@ import threading
 from enum import Enum, auto
 
 from imgui_bundle import imgui, hello_imgui
-from pathlib import Path
 
 from pipeline import run_pipeline
 from sounds import play_sound
@@ -23,8 +22,11 @@ class AppState:
         self.progress = (0, 1)
         self.lock = threading.Lock()
 
+        # Main thread only
         self.pan = imgui.ImVec2(0.0, 0.0)
         self.zoom = 1.0
+        self.searching = False
+        self.search_text = ""
 
 
 NODE_RADIUS = 10.0
@@ -32,6 +34,9 @@ ZOOM_MIN, ZOOM_MAX = 1.0, 50.0
 PAN_SPEED = 25
 ZOOM_STEP = 0.5
 
+SEARCH_INPUT_WIDTH = 100
+OPEN_SEARCH_INPUT = imgui.Key.mod_ctrl | imgui.Key.f
+CLOSE_SEARCH_INPUT = imgui.Key.escape
 
 def worker(state: AppState, root: str):
     def on_progress(done: int, total: int):
@@ -90,15 +95,16 @@ def draw_graph(state: AppState):
     draw_list = imgui.get_window_draw_list()
 
     imgui.invisible_button("canvas", canvas_size)
-    is_hovered = imgui.is_item_hovered()
+    imgui.set_cursor_screen_pos(canvas_pos)
+    is_canvas_hovered = imgui.is_item_hovered()
 
     io = imgui.get_io()
 
-    if is_hovered and not io.key_ctrl:
+    if is_canvas_hovered and not io.key_ctrl:
         state.pan.x += io.mouse_wheel_h * PAN_SPEED
         state.pan.y += io.mouse_wheel * PAN_SPEED
 
-    if is_hovered and io.key_ctrl and io.mouse_wheel != 0:
+    if is_canvas_hovered and io.key_ctrl and io.mouse_wheel != 0:
         old_zoom = state.zoom
         state.zoom = max(ZOOM_MIN, min(ZOOM_MAX, state.zoom + io.mouse_wheel * ZOOM_STEP))
         mx = io.mouse_pos.x - canvas_pos.x - state.pan.x
@@ -117,11 +123,16 @@ def draw_graph(state: AppState):
     margin = NODE_RADIUS + 4
 
     mouse_pos = io.mouse_pos
-    clicked = is_hovered and imgui.is_mouse_clicked(imgui.MouseButton_.left)
+    clicked = is_canvas_hovered and imgui.is_mouse_clicked(imgui.MouseButton_.left)
     hovered_node = None
     hovered_dist_sq = margin * margin
 
+    search_text_normalized = state.search_text.strip().lower()
+
     for node in nodes:
+        if state.searching and search_text_normalized not in node["name_lower"]:
+            continue
+
         wx, wy = node["pos"]
         screen_pos = imgui.ImVec2(
             canvas_pos.x + state.pan.x + wx * state.zoom,
@@ -134,7 +145,7 @@ def draw_graph(state: AppState):
 
         draw_list.add_circle_filled(screen_pos, NODE_RADIUS, imgui.IM_COL32(100, 180, 255, 255))
 
-        if is_hovered:
+        if is_canvas_hovered:
             dx = mouse_pos.x - screen_pos.x
             dy = mouse_pos.y - screen_pos.y
             dist_sq = dx * dx + dy * dy
@@ -147,13 +158,23 @@ def draw_graph(state: AppState):
         draw_list.add_text(
             imgui.ImVec2(hovered_screen_pos.x + NODE_RADIUS + 4, hovered_screen_pos.y - 7),
             imgui.IM_COL32(255, 255, 255, 255),
-            Path(hovered_node["path"]).name,
+            hovered_node["name"],
         )
         if clicked:
             play_sound(hovered_node["path"])
 
     draw_list.pop_clip_rect()
 
+def handle_search_input(state: AppState):
+    if imgui.is_key_chord_pressed(OPEN_SEARCH_INPUT):
+        state.searching = True
+        imgui.set_keyboard_focus_here(0)
+    elif imgui.is_key_pressed(CLOSE_SEARCH_INPUT):
+        state.searching = False
+
+    if state.searching:
+        imgui.set_next_item_width(SEARCH_INPUT_WIDTH)
+        _, state.search_text = imgui.input_text("##search", state.search_text)
 
 def frame(state: AppState):
     imgui.begin("ptolemy")
@@ -169,6 +190,7 @@ def frame(state: AppState):
         draw_layout_screen()
     elif stage == Stage.READY:
         draw_graph(state)
+        handle_search_input(state)
 
     imgui.end()
 
@@ -186,3 +208,4 @@ def run():
 
 if __name__ == "__main__":
     run()
+    
