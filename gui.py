@@ -91,30 +91,24 @@ def draw_graph(state: AppState):
         draw_import_button(state)
         return
 
-    if imgui.is_key_chord_pressed(OPEN_SEARCH_INPUT):
-        state.searching = True
-        imgui.set_keyboard_focus_here(0)
-    elif imgui.is_key_pressed(CLOSE_SEARCH_INPUT):
-        state.searching = False
+    canvas_pos = imgui.get_cursor_screen_pos()
+    canvas_size = imgui.get_content_region_avail()
+    draw_list = imgui.get_window_draw_list()
 
     if state.searching:
         imgui.set_next_item_width(SEARCH_INPUT_WIDTH)
         _, state.search_text = imgui.input_text("##search", state.search_text)
 
-    canvas_pos = imgui.get_cursor_screen_pos()
-    canvas_size = imgui.get_content_region_avail()
-    draw_list = imgui.get_window_draw_list()
-
     imgui.invisible_button("canvas", canvas_size)
-    is_hovered = imgui.is_item_hovered()
+    is_canvas_hovered = imgui.is_item_hovered()
 
     io = imgui.get_io()
 
-    if is_hovered and not io.key_ctrl:
+    if is_canvas_hovered and not io.key_ctrl:
         state.pan.x += io.mouse_wheel_h * PAN_SPEED
         state.pan.y += io.mouse_wheel * PAN_SPEED
 
-    if is_hovered and io.key_ctrl and io.mouse_wheel != 0:
+    if is_canvas_hovered and io.key_ctrl and io.mouse_wheel != 0:
         old_zoom = state.zoom
         state.zoom = max(ZOOM_MIN, min(ZOOM_MAX, state.zoom + io.mouse_wheel * ZOOM_STEP))
         mx = io.mouse_pos.x - canvas_pos.x - state.pan.x
@@ -133,7 +127,7 @@ def draw_graph(state: AppState):
     margin = NODE_RADIUS + 4
 
     mouse_pos = io.mouse_pos
-    clicked = is_hovered and imgui.is_mouse_clicked(imgui.MouseButton_.left)
+    clicked = is_canvas_hovered and imgui.is_mouse_clicked(imgui.MouseButton_.left)
     hovered_node = None
     hovered_dist_sq = margin * margin
 
@@ -155,7 +149,7 @@ def draw_graph(state: AppState):
 
         draw_list.add_circle_filled(screen_pos, NODE_RADIUS, imgui.IM_COL32(100, 180, 255, 255))
 
-        if is_hovered:
+        if is_canvas_hovered:
             dx = mouse_pos.x - screen_pos.x
             dy = mouse_pos.y - screen_pos.y
             dist_sq = dx * dx + dy * dy
@@ -175,6 +169,12 @@ def draw_graph(state: AppState):
 
     draw_list.pop_clip_rect()
 
+def compute_search_state(state: AppState):
+    if imgui.is_key_chord_pressed(OPEN_SEARCH_INPUT):
+        state.searching = True
+        imgui.set_keyboard_focus_here(0)
+    elif imgui.is_key_pressed(CLOSE_SEARCH_INPUT):
+        state.searching = False
 
 def frame(state: AppState):
     imgui.begin("ptolemy")
@@ -189,6 +189,7 @@ def frame(state: AppState):
     elif stage == Stage.LAYOUT:
         draw_layout_screen()
     elif stage == Stage.READY:
+        compute_search_state(state)
         draw_graph(state)
 
     imgui.end()
