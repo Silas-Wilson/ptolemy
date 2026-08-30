@@ -94,11 +94,8 @@ def draw_graph(state: AppState):
     canvas_size = imgui.get_content_region_avail()
     draw_list = imgui.get_window_draw_list()
 
-    if state.searching:
-        imgui.set_next_item_width(SEARCH_INPUT_WIDTH)
-        _, state.search_text = imgui.input_text("##search", state.search_text)
-
     imgui.invisible_button("canvas", canvas_size)
+    imgui.set_cursor_screen_pos(canvas_pos)
     is_canvas_hovered = imgui.is_item_hovered()
 
     io = imgui.get_io()
@@ -168,12 +165,16 @@ def draw_graph(state: AppState):
 
     draw_list.pop_clip_rect()
 
-def compute_search_state(state: AppState):
+def handle_search_input(state: AppState):
     if imgui.is_key_chord_pressed(OPEN_SEARCH_INPUT):
         state.searching = True
         imgui.set_keyboard_focus_here(0)
     elif imgui.is_key_pressed(CLOSE_SEARCH_INPUT):
         state.searching = False
+
+    if state.searching:
+        imgui.set_next_item_width(SEARCH_INPUT_WIDTH)
+        _, state.search_text = imgui.input_text("##search", state.search_text)
 
 def frame(state: AppState):
     imgui.begin("ptolemy")
@@ -188,8 +189,8 @@ def frame(state: AppState):
     elif stage == Stage.LAYOUT:
         draw_layout_screen()
     elif stage == Stage.READY:
-        compute_search_state(state)
         draw_graph(state)
+        handle_search_input(state)
 
     imgui.end()
 
@@ -207,3 +208,4 @@ def run():
 
 if __name__ == "__main__":
     run()
+    
