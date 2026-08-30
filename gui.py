@@ -140,7 +140,7 @@ def draw_graph(state: AppState):
     search_text_normalized = state.search_text.strip().lower()
 
     for node in nodes:
-        if state.searching and search_text_normalized not in node["name"]:
+        if state.searching and search_text_normalized not in node["name_lower"]:
             continue
 
         wx, wy = node["pos"]

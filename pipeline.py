@@ -17,4 +17,4 @@ def run_pipeline(root: str, on_progress) -> list[dict]:
 
     unload_model()
     coords = get_coordinates(np.array(embeddings))
-    return [{"path": p, "name": Path(p).name.lower(), "pos": tuple(c)} for p, c in zip(valid_paths, coords)]
+    return [{"path": p, "name_lower": Path(p).name.lower(), "name": Path(p).name, "pos": tuple(c)} for p, c in zip(valid_paths, coords)]
